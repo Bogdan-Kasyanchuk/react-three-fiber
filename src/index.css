@@ -40,7 +40,7 @@ body,
 
 .snake-gameover {
     position: absolute;
-    top: 50%;
+    top: 110px;
     left: 50%;
     transform: translate(-50%, -50%);
     color: #ff4757;

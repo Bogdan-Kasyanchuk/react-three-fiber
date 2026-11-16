@@ -1,6 +1,7 @@
-import { useRef, useState, useEffect, type Dispatch, type SetStateAction } from 'react'
+import { useRef, useState, useEffect, type Dispatch, type SetStateAction, useMemo } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
+import { Leva, useControls } from 'leva'
 
 type Position = {
     x: number,
@@ -36,13 +37,11 @@ const INIT_SNAKE = [
     { x: -2, z: 0 }
 ];
 
-const INIT_FOOD = { x: -7, z: -7 }
-
-const GRID_SIZE = 20;
+const GRID_SIZE = 30;
 
 const HALF_GRID = GRID_SIZE / 2;
 
-const TICK = 0.2;
+const TICK = 0.3;
 
 const same = (a: Position, b: Position) => a.x === b.x && a.z === b.z;
 
@@ -67,7 +66,16 @@ function Segment({
     position: Position,
     isHead: boolean
 }) {
-    const color = isHead ? '#d2d52e' : '#7BED9F';
+    const options = useMemo(() => {
+        return {
+            colorHead: { value: '#d2d52e' },
+            color: { value: '#7BED9F' },
+        }
+    }, [])
+
+    const controls = useControls('Snake', options)
+
+    const color = isHead ? controls.colorHead : controls.color;
 
     return (
         <mesh
@@ -82,6 +90,14 @@ function Segment({
 
 function Food({ position }: { position: Position }) {
     const meshRef = useRef<THREE.Mesh>(null)
+
+    const options = useMemo(() => {
+        return {
+            color: { value: '#ff4757' },
+        }
+    }, [])
+
+    const controls = useControls('Food', options)
 
     useFrame(() => {
         if (!meshRef.current) {
@@ -98,7 +114,7 @@ function Food({ position }: { position: Position }) {
             castShadow
         >
             <sphereGeometry args={[0.45, 16, 16]} />
-            <meshStandardMaterial color='#ff4757' />
+            <meshStandardMaterial color={controls.color} />
         </mesh>
     )
 }
@@ -107,6 +123,7 @@ function Snake({
     snake,
     food,
     score,
+    isStartGame,
     isGameOver,
     setSnake,
     setFood,
@@ -117,6 +134,7 @@ function Snake({
     snake: Array<Position>,
     food: Position,
     score: number,
+    isStartGame: boolean,
     isGameOver: boolean,
     setSnake: Dispatch<SetStateAction<Position[]>>,
     setFood: Dispatch<SetStateAction<Position>>,
@@ -128,7 +146,25 @@ function Snake({
     const queue = useRef<Direction[]>([]);
     const elapsed = useRef(0);
 
+    const options = useMemo(() => {
+        return {
+            speed: {
+                value: TICK,
+                min: 0.1,
+                max: 0.5,
+                step: 0.1,
+                label: 'Speed'
+            }
+        }
+    }, [])
+
+    const controls = useControls('Game', options)
+
     useEffect(() => {
+        if (isStartGame) {
+            return
+        };
+
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.code === 'Space' && isGameOver) {
                 return resetGame()
@@ -156,20 +192,20 @@ function Snake({
         window.addEventListener('keydown', onKeyDown);
 
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [isGameOver]);
+    }, [isGameOver, isStartGame]);
 
     useFrame((_, delta) => {
-        if (isGameOver) {
+        if (isGameOver || isStartGame) {
             return
         };
 
-        elapsed.current += Math.min(delta, TICK);
+        elapsed.current += Math.min(delta, controls.speed);
 
-        if (elapsed.current < TICK) {
+        if (elapsed.current < controls.speed) {
             return
         };
 
-        elapsed.current -= TICK;
+        elapsed.current -= controls.speed;
 
         const dir = queue.current.shift() ?? direction.current;
 
@@ -228,13 +264,14 @@ function Snake({
 
 export default function SnakeGame() {
     const [snake, setSnake] = useState<Array<Position>>(INIT_SNAKE)
-    const [food, setFood] = useState<Position>(INIT_FOOD)
+    const [food, setFood] = useState<Position>(randomFood(INIT_SNAKE))
     const [score, setScore] = useState<number>(0)
+    const [isStartGame, setIsStartGame] = useState<boolean>(true)
     const [isGameOver, setIsGameOver] = useState<boolean>(false)
 
     const resetGame = () => {
         setSnake(INIT_SNAKE)
-        setFood(INIT_FOOD)
+        setFood(randomFood(INIT_SNAKE))
         setScore(0)
         setIsGameOver(false)
     };
@@ -246,7 +283,7 @@ export default function SnakeGame() {
                     fov: 60,
                     near: 0.1,
                     far: 1000,
-                    position: [0, 18, 16],
+                    position: [0, 25, 20],
                 }}
                 shadows
                 gl={{
@@ -271,7 +308,7 @@ export default function SnakeGame() {
                     rotation={[-Math.PI / 2, 0, 0]}
                     receiveShadow
                 >
-                    <planeGeometry args={[20, 20]} />
+                    <planeGeometry args={[GRID_SIZE, GRID_SIZE]} />
                     <meshStandardMaterial color={"#2F3542"} />
                 </mesh>
 
@@ -284,6 +321,7 @@ export default function SnakeGame() {
                     snake={snake}
                     food={food}
                     score={score}
+                    isStartGame={isStartGame}
                     isGameOver={isGameOver}
                     setSnake={setSnake}
                     setFood={setFood}
@@ -311,6 +349,25 @@ export default function SnakeGame() {
                     </button>
                 </div>
             }
+
+            {
+                isStartGame &&
+                <div className="snake-gameover">
+                    Почати гру!<br />
+                    <button
+                        className='snake-button'
+                        onClick={
+                            () => {
+                                setIsStartGame(false)
+                            }
+                        }
+                    >
+                        Грати
+                    </button>
+                </div>
+            }
+
+            <Leva collapsed />
         </div >
     )
 }
